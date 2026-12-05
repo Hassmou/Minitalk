@@ -1,6 +1,4 @@
-Minitalk
-
-This project has been created as part of the 42 curriculum by "hrhalmi"
+*This project has been created as part of the 42 curriculum by "hrhalmi"*
 
 # Description
 

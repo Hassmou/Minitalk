@@ -1,72 +1,77 @@
-*This project has been created as part of the 42 curriculum by "hrhalmi"*
+*This project has been created as part of the 42 curriculum by hrhalmi.*
 
-# Description
+# 📡 Minitalk
 
-Minitalk est un projet de l'école 42 qui explore la communication à un niveau très basique. Le but est de coder un programme Client et un programme Serveur capables de s'échanger des chaînes de caractères en utilisant uniquement des signaux UNIX.
-Le Concept (Les Bases)
+## 📖 Description
 
-Imaginez que deux personnes sont dans des pièces séparées et ne peuvent communiquer qu'en allumant soit une lumière bleue, soit une lumière rouge. C'est exactement ce que fait Minitalk.
+**Minitalk** est un projet du cursus 42 dont l'objectif est de concevoir un programme d'échange de données entre un **client** et un **serveur** en utilisant exclusivement les **signaux UNIX** (`SIGUSR1` et `SIGUSR2`).
 
-Les programmes n'ont le droit d'utiliser que deux signaux systèmes :
+Ce projet permet d'explorer la communication inter-processus (IPC) sous UNIX, la manipulation des bits (*bitwise operations*) pour encoder des caractères, la gestion des gestionnaires de signaux via `sigaction`, ainsi que la synchronisation entre processus pour éviter la perte de signaux.
 
-    SIGUSR1 (que nous associons au bit 0)
+### ⚙️ Fonctionnement : Encodage Bit à Bit et Signaux UNIX
 
-    SIGUSR2 (que nous associons au bit 1)
+La communication repose sur la décomposition binaire de chaque caractère (8 bits pour l'ASCII standard, ou jusqu'à 32 bits / multi-octets pour l'Unicode) envoyée un bit à la fois du client vers le serveur :
 
-Pour envoyer un texte complexe, il faut le décomposer jusqu'à sa plus petite unité : le binaire.
-Chaque caractère (un char en C) pèse 1 octet, soit 8 bits. Le client va lire chaque caractère du message, le découper en 8 bits (des 0 et des 1), et envoyer 8 signaux consécutifs au serveur. Le serveur attrape ces signaux un par un et les rassemble pour reformer et afficher le caractère d'origine.
-⚙️ Mécanique Interne
+```mermaid
+sequenceDiagram
+    participant S as 🖥️ Serveur (PID: 4242)
+    participant C as 💻 Client
 
-Ce projet repose sur trois piliers fondamentaux de la programmation système en C :
+    Note over S: Démarrage & affichage du PID
+    S->>S: Attente des signaux (pause / sigaction)
+    
+    loop Pour chaque caractère de la chaîne (8 bits)
+        C->>S: Envoie SIGUSR1 (bit = 0) ou SIGUSR2 (bit = 1)
+        Note over S: Reconstruit l'octet via décalage binaire (<<)
+        S-->>C: Accusé de réception (ACK via SIGUSR1) [Bonus]
+    end
 
-    Le PID (Process ID) : C'est le "numéro de téléphone" unique de chaque programme en cours d'exécution sur l'ordinateur. Le Client a besoin du PID du Serveur pour savoir à qui envoyer les signaux avec la fonction kill().
+    Note over S: Octet complet ('\0' atteint) -> Affichage rapide
+```
 
-    Les Opérations Bit à Bit (Bitwise) : L'utilisation des opérateurs de décalage (>>, <<) et du ET logique (&) permet au Client d'isoler chaque bit d'un caractère, et au Serveur d'utiliser le OU logique (|) pour "coller" les bits reçus et reconstruire la lettre.
+* **Protocole binaire :** Le client parcourt chaque caractère de la chaîne et envoie `SIGUSR1` pour un bit à `0` et `SIGUSR2` pour un bit à `1`.
+* **Reconstruction côté serveur :** À chaque signal reçu, le serveur décale les bits d'une variable tampon (`<< 1` ou `|= (1 << bit)`) jusqu'à reconstituer l'octet complet, puis affiche le caractère.
+* **Synchronisation & Bonus :** Comme Linux ne met pas en file d'attente plusieurs signaux identiques simultanés, le serveur renvoie un signal d'acquittement (`ACK`) au client après chaque bit traité (ou utilise un délai `usleep` adapté) afin de garantir une transmission rapide et sans perte, y compris pour les caractères **Unicode**.
 
-    La Gestion des Signaux (sigaction) : Le serveur utilise une structure sigaction pour intercepter les signaux de manière sécurisée. Il met en place un "masque" (sigset_t) pour bloquer temporairement les autres signaux pendant qu'il traite un bit, évitant ainsi de perdre des informations si le client envoie ses signaux très rapidement.
+---
 
-# Instructions
+## 🛠️ Instructions
 
-- Utilisation
-1. Compilation
+### 1. Compilation
 
-Le projet utilise un Makefile pour compiler facilement les exécutables.
-Bash
+Compilez les deux exécutables (`server` et `client`) via le `Makefile` à la racine du dépôt :
 
+```bash
+# Compilation de la partie obligatoire
 make
+```
 
-2. Lancement du Serveur
+### 2. Exécution
 
-Lancez d'abord le serveur. Il s'exécutera en continu et affichera son PID.
-Bash
+1. **Lancez d'abord le serveur** dans un premier terminal afin d'obtenir son identifiant de processus (`PID`) :
+   ```bash
+   ./server
+   ```
+   *Sortie exemple :* `Server PID: 4242`
 
-./server
+2. **Lancez ensuite le client** dans un second terminal en lui passant le `PID` du serveur et le message à transmettre :
+   ```bash
+   ./client 4242 "Hello, 42! Communication via UNIX signals 🚀"
+   ```
 
-(Exemple de sortie : PID = 12345)
-3. Lancement du Client
+* Le serveur affiche immédiatement la chaîne reçue et reste en écoute pour recevoir les messages des clients suivants sans avoir besoin d'être redémarré.
 
-Dans un autre terminal, lancez le client en lui passant le PID du serveur et le message à envoyer.
-Bash
+---
 
-./client <PID> "Votre message ici"
+## 📚 Resources
 
-ou
+### 📖 Documentation & Références
 
-ARG=$(python3 -c "print('A' * 100)"); ./client <PID> $ARG
+* **Pages de manuel UNIX (`man`) :** `man 2 kill`, `man 2 sigaction`, `man 7 signal`, `man 3 usleep`, `man 2 getpid`.
+* **Opérations bit à bit en C :** Masques binaires et opérateurs de décalage (`<<`, `>>`, `&`, `|`) pour la sérialisation d'octets.
+* **Encodage UTF-8 / Unicode :** Gestion des caractères multi-octets sur 1 à 4 octets.
 
-(ici on execute mini-script python directement dans le bash pour generer un nombre exact de lettre)
-(Exemple : ./client 12345 "Hello World!")
+### 🤖 Utilisation de l'IA
 
-
-# Resources
-
--IA-
-- Documentation pour le projet
-- Description et affiche des man de chaque fonctions que nous avons besoin
-- Aide pour la gestion des bits
-- Liste les cas d'erreurs
-- Aide pour tester mon code
-
--Video-
-- Minitalk : Goku and King Kai having a minitalk using Unix signals and sigaction in C :
-(https://www.youtube.com/watch?v=XqhY9WHahJQ&t=165s)
+* **Compréhension des concepts :** Étude du fonctionnement de `sigaction` (notamment `siginfo_t` pour récupérer le `PID` de l'émetteur) et des limites de mise en file d'attente des signaux sous Linux.
+* **Débogage & Tests :** Vérification de la robustesse lors de l'envoi de chaînes très longues (plusieurs milliers de caractères), test des caractères spéciaux/Unicode et contrôle de l'absence de fuites mémoire avec `valgrind`.
